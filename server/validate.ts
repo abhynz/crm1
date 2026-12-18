@@ -55,7 +55,10 @@ export function validateLeadInput(
   const email = typeof body.email === "string" ? body.email.trim() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   const company = typeof body.company === "string" ? body.company.trim() : "";
-  const source = typeof body.source === "string" ? body.source.trim() : "";
+  let source = typeof body.source === "string" ? body.source.trim() : "";
+  if (!partial && !source) {
+    source = "google";
+  }
   const notes = typeof body.notes === "string" ? body.notes.trim() : "";
   let status = typeof body.status === "string" ? body.status.trim() : "new";
 

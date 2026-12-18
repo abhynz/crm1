@@ -32,6 +32,7 @@ export interface LeadRow {
   follow_up_count: number;
   callback_at: string | null;
   last_follow_up_at: string | null;
+  created_by: string;
   created_at: string;
   updated_at: string;
 }
@@ -102,6 +103,7 @@ export function mapLead(row: Record<string, unknown>): LeadRow {
     last_follow_up_at: row.last_follow_up_at
       ? String(row.last_follow_up_at)
       : null,
+    created_by: row.created_by ? String(row.created_by) : "",
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
   };
@@ -123,6 +125,9 @@ async function ensureLeadExtensionColumns() {
     alters.push({
       sql: "ALTER TABLE leads ADD COLUMN last_follow_up_at TEXT",
     });
+  }
+  if (!names.has("created_by")) {
+    alters.push({ sql: "ALTER TABLE leads ADD COLUMN created_by TEXT NOT NULL DEFAULT ''" });
   }
   if (alters.length > 0) {
     await runBatch(alters);
@@ -283,8 +288,8 @@ export async function insertLead(lead: LeadRow): Promise<void> {
   await exec(
     `INSERT INTO leads (
       id, name, email, phone, company, status, source, notes,
-      follow_up_count, callback_at, last_follow_up_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      follow_up_count, callback_at, last_follow_up_at, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       lead.id,
       lead.name,
@@ -297,6 +302,7 @@ export async function insertLead(lead: LeadRow): Promise<void> {
       lead.follow_up_count,
       lead.callback_at,
       lead.last_follow_up_at,
+      lead.created_by,
       lead.created_at,
       lead.updated_at,
     ]
@@ -309,7 +315,7 @@ export async function updateLead(lead: LeadRow): Promise<number> {
       name = ?, email = ?, phone = ?, company = ?,
       status = ?, source = ?, notes = ?,
       follow_up_count = ?, callback_at = ?,
-      last_follow_up_at = ?, updated_at = ?
+      last_follow_up_at = ?, created_by = ?, updated_at = ?
      WHERE id = ?`,
     [
       lead.name,
@@ -322,6 +328,7 @@ export async function updateLead(lead: LeadRow): Promise<number> {
       lead.follow_up_count,
       lead.callback_at,
       lead.last_follow_up_at,
+      lead.created_by,
       lead.updated_at,
       lead.id,
     ]

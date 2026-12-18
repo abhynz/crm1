@@ -1,9 +1,11 @@
 import type {
+  CrmUser,
   Lead,
   LeadDetail,
   LeadListFilters,
   LeadProfileData,
   LeadTouchData,
+  SessionInfo,
   TodayAction,
 } from "./types";
 
@@ -22,12 +24,12 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-export async function fetchSession(): Promise<{ authenticated: boolean }> {
+export async function fetchSession(): Promise<SessionInfo> {
   const res = await fetch("/api/auth/me", fetchOpts);
   if (res.status === 401) {
     return { authenticated: false };
   }
-  return handleResponse<{ authenticated: boolean }>(res);
+  return handleResponse<SessionInfo>(res);
 }
 
 export async function login(
@@ -162,4 +164,23 @@ export async function deleteLead(id: string): Promise<void> {
     method: "DELETE",
   });
   await handleResponse<void>(res);
+}
+
+export async function fetchUsers(): Promise<CrmUser[]> {
+  const res = await fetch("/api/users", fetchOpts);
+  return handleResponse<CrmUser[]>(res);
+}
+
+export async function createUser(input: {
+  username: string;
+  password: string;
+  role: "admin" | "user";
+}): Promise<void> {
+  const res = await fetch("/api/users", {
+    ...fetchOpts,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  await handleResponse(res);
 }

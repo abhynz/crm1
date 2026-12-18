@@ -14,8 +14,10 @@ import { useAuth } from "./auth";
 import { LoginPage } from "./components/LoginPage";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import { TodayActions } from "./components/TodayActions";
+import { UsersPanel } from "./components/UsersPanel";
 import type { Lead, LeadListFilters, LeadProfileData } from "./types";
 import {
+  canDeleteLead,
   DEFAULT_FILTERS,
   isCallbackOverdue,
   phoneTelUri,
@@ -24,7 +26,14 @@ import {
 } from "./types";
 
 export default function App() {
-  const { loading: authLoading, authenticated, logout } = useAuth();
+  const {
+    loading: authLoading,
+    authenticated,
+    logout,
+    username,
+    isAdmin,
+  } = useAuth();
+  const [usersOpen, setUsersOpen] = useState(false);
   const [filters, setFilters] = useState<LeadListFilters>(DEFAULT_FILTERS);
   const [filtersDebounced, setFiltersDebounced] =
     useState<LeadListFilters>(DEFAULT_FILTERS);
@@ -94,14 +103,19 @@ export default function App() {
 
   async function handleProfileSave(data: LeadProfileData) {
     if (profileLead) {
-      await api.updateLeadProfile(profileLead.id, data);
+      const updated = await api.updateLeadProfile(profileLead.id, data);
       showToast("Contact updated.");
+      setLeads((prev) =>
+        prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l))
+      );
+      bumpRefresh();
     } else {
       const created = await api.createLead(data);
       showToast("Lead created.");
+      setLeads((prev) => [created, ...prev]);
       setDetailLeadId(created.id);
+      bumpRefresh();
     }
-    await load();
   }
 
   async function handleQuickFollowUp(e: MouseEvent, lead: Lead) {
@@ -189,6 +203,18 @@ export default function App() {
           <button type="button" className="btn btn-primary" onClick={openAdd}>
             + Add lead
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={() => setUsersOpen(true)}
+            >
+              Users
+            </button>
+          )}
+          <span className="user-chip" title="Signed in">
+            {username}
+          </span>
           <button
             type="button"
             className="btn btn-ghost btn-icon"
@@ -238,6 +264,7 @@ export default function App() {
                   <th>Status</th>
                   <th>Callback</th>
                   <th>Follow-ups</th>
+                  <th>Added by</th>
                   <th aria-label="Actions" />
                 </tr>
               </thead>
@@ -280,6 +307,7 @@ export default function App() {
                       <td className="cell-followups">
                         <span className="followup-count">{lead.followUpCount}</span>
                       </td>
+                      <td className="cell-muted">{lead.createdBy || "—"}</td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <div className="actions">
                           {tel && (
@@ -295,13 +323,15 @@ export default function App() {
                           >
                             + F/U
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger"
-                            onClick={(e) => handleDelete(e, lead)}
-                          >
-                            Delete
-                          </button>
+                          {canDeleteLead(lead, { username, isAdmin }) && (
+                            <button
+                              type="button"
+                              className="btn btn-danger"
+                              onClick={(e) => handleDelete(e, lead)}
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -332,6 +362,8 @@ export default function App() {
         onClose={() => setProfileOpen(false)}
         onSave={handleProfileSave}
       />
+
+      <UsersPanel open={usersOpen} onClose={() => setUsersOpen(false)} />
 
       {toast && (
         <div className={`toast${toast.error ? " error" : ""}`} role="status">

@@ -8,26 +8,31 @@ import {
   type ReactNode,
 } from "react";
 import * as api from "./api";
+import type { SessionInfo } from "./types";
 
 interface AuthState {
   loading: boolean;
   authenticated: boolean;
+  username: string;
+  isAdmin: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
+const EMPTY_SESSION: SessionInfo = { authenticated: false };
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
-  const [authenticated, setAuthenticated] = useState(false);
+  const [session, setSession] = useState<SessionInfo>(EMPTY_SESSION);
 
   const refresh = useCallback(async () => {
     try {
       const me = await api.fetchSession();
-      setAuthenticated(me.authenticated);
+      setSession(me);
     } catch {
-      setAuthenticated(false);
+      setSession(EMPTY_SESSION);
     } finally {
       setLoading(false);
     }
@@ -39,18 +44,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     await api.login(username, password);
-    setAuthenticated(true);
-  }, []);
+    await refresh();
+  }, [refresh]);
 
   const logout = useCallback(async () => {
     await api.logout();
-    setAuthenticated(false);
+    setSession(EMPTY_SESSION);
   }, []);
 
-  const value = useMemo(
-    () => ({ loading, authenticated, login, logout }),
-    [loading, authenticated, login, logout]
-  );
+  const value = useMemo(() => {
+    const name = session.username ?? "";
+    const isAdmin =
+      Boolean(session.isAdmin) || name.toLowerCase() === "abhi";
+    return {
+      loading,
+      authenticated: Boolean(session.authenticated),
+      username: name,
+      isAdmin,
+      login,
+      logout,
+    };
+  }, [loading, session, login, logout]);
 
   return (
     <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

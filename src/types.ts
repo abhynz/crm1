@@ -40,8 +40,22 @@ export interface Lead {
   followUpCount: number;
   callbackAt: string | null;
   lastFollowUpAt: string | null;
+  createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CrmUser {
+  username: string;
+  role: "admin" | "user";
+  createdAt: string;
+}
+
+export interface SessionInfo {
+  authenticated: boolean;
+  username?: string;
+  role?: "admin" | "user";
+  isAdmin?: boolean;
 }
 
 export interface LeadActivity {
@@ -144,8 +158,17 @@ export const EMPTY_PROFILE: LeadProfileData = {
   email: "",
   phone: "",
   company: "",
-  source: "",
+  source: "google",
 };
+
+export function canDeleteLead(
+  lead: Lead,
+  session: { username: string; isAdmin: boolean }
+): boolean {
+  if (session.isAdmin) return true;
+  if (!lead.createdBy) return false;
+  return lead.createdBy === session.username;
+}
 
 export function statusLabel(status: string): string {
   return STATUS_LABELS[status as LeadStatus] ?? status;

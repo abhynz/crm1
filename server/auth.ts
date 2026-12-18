@@ -1,14 +1,15 @@
-import { timingSafeEqual } from "crypto";
 import type { CookieOptions, NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
+import { sessionUserFromPayload, type SessionUser } from "./users.js";
 
 export const SESSION_COOKIE = "chcrm_session";
 
-function safeEqual(a: string, b: string): boolean {
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ba.length !== bb.length) return false;
-  return timingSafeEqual(ba, bb);
+declare global {
+  namespace Express {
+    interface Request {
+      user?: SessionUser;
+    }
+  }
 }
 
 export function getSessionSecret(): string {
@@ -23,42 +24,34 @@ export function getSessionSecret(): string {
   return "dev-insecure-session-secret-change-me";
 }
 
-export function getCredentials(): { username: string; password: string } {
-  const username = process.env.CRM_USERNAME?.trim() || "admin";
-  const password =
-    process.env.CRM_PASSWORD?.trim() ||
-    (process.env.NODE_ENV === "production" || process.env.VERCEL
-      ? ""
-      : "admin");
-  if (!password) {
-    throw new Error("CRM_PASSWORD environment variable is required.");
-  }
-  return { username, password };
-}
-
-export function verifyLogin(username: string, password: string): boolean {
-  const creds = getCredentials();
-  return (
-    safeEqual(username.trim(), creds.username) &&
-    safeEqual(password.trim(), creds.password)
+export function signSession(user: SessionUser): string {
+  return jwt.sign(
+    { sub: user.username, role: user.role },
+    getSessionSecret(),
+    { expiresIn: "7d" }
   );
 }
 
-export function signSession(username: string): string {
-  return jwt.sign({ sub: username }, getSessionSecret(), { expiresIn: "7d" });
-}
-
-export function verifySessionToken(token: string): boolean {
+export function readSessionUser(token: string): SessionUser | null {
   try {
-    jwt.verify(token, getSessionSecret());
-    return true;
+    const payload = jwt.verify(token, getSessionSecret()) as {
+      sub?: string;
+      role?: string;
+    };
+    return sessionUserFromPayload(payload);
   } catch {
-    return false;
+    return null;
   }
 }
 
+/** @deprecated Use readSessionUser */
+export function verifySessionToken(token: string): boolean {
+  return readSessionUser(token) !== null;
+}
+
 export function sessionCookieOptions(): CookieOptions {
-  const secure = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+  const secure =
+    process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
   return {
     httpOnly: true,
     secure,
@@ -70,8 +63,18 @@ export function sessionCookieOptions(): CookieOptions {
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   const token = req.cookies?.[SESSION_COOKIE];
-  if (!token || !verifySessionToken(token)) {
+  const user = token ? readSessionUser(token) : null;
+  if (!user) {
     res.status(401).json({ error: "Unauthorized. Please sign in." });
+    return;
+  }
+  req.user = user;
+  next();
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!req.user?.isAdmin) {
+    res.status(403).json({ error: "Admin access required." });
     return;
   }
   next();

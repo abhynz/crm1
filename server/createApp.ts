@@ -18,13 +18,21 @@ import {
   logProfileChanges,
 } from "./activities.js";
 import {
+  requireAdmin,
   requireAuth,
+  readSessionUser,
   SESSION_COOKIE,
   sessionCookieOptions,
   signSession,
-  verifyLogin,
-  verifySessionToken,
 } from "./auth.js";
+import {
+  authenticateUser,
+  createUserAccount,
+  ensureUserSchema,
+  listUsersPublic,
+  syncUsersFromEnvForLogin,
+  type SessionUser,
+} from "./users.js";
 import {
   deleteLead,
   getLead,
@@ -53,9 +61,16 @@ function rowToJson(row: LeadRow) {
     followUpCount: row.follow_up_count ?? 0,
     callbackAt: row.callback_at,
     lastFollowUpAt: row.last_follow_up_at,
+    createdBy: row.created_by || "",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function canDeleteLead(user: SessionUser, row: LeadRow): boolean {
+  if (user.isAdmin) return true;
+  if (!row.created_by) return false;
+  return row.created_by === user.username;
 }
 
 function parseListQuery(req: express.Request): LeadListQuery {
@@ -162,6 +177,7 @@ function ensureDataLayer(): Promise<void> {
   if (!dataLayerReady) {
     dataLayerReady = withTimeout(
       (async () => {
+        await ensureUserSchema();
         await initDb();
         await initActivities();
       })(),
@@ -195,19 +211,26 @@ export async function createApp(): Promise<Express> {
       res.json({ ok: true });
     });
 
-    api.post("/auth/login", (req, res) => {
+    api.post("/auth/login", async (req, res) => {
       try {
         const username =
           typeof req.body?.username === "string" ? req.body.username : "";
         const password =
           typeof req.body?.password === "string" ? req.body.password : "";
-        if (!verifyLogin(username, password)) {
+        await syncUsersFromEnvForLogin();
+        const user = await authenticateUser(username, password);
+        if (!user) {
           res.status(401).json({ error: "Invalid username or password." });
           return;
         }
-        const token = signSession(username.trim());
+        const token = signSession(user);
         res.cookie(SESSION_COOKIE, token, sessionCookieOptions());
-        res.json({ ok: true, username: username.trim() });
+        res.json({
+          ok: true,
+          username: user.username,
+          role: user.role,
+          isAdmin: user.isAdmin,
+        });
       } catch (err) {
         res.status(500).json({
           error: err instanceof Error ? err.message : "Login unavailable.",
@@ -223,11 +246,17 @@ export async function createApp(): Promise<Express> {
     api.get("/auth/me", (req, res) => {
       try {
         const token = req.cookies?.[SESSION_COOKIE];
-        if (!token || !verifySessionToken(token)) {
+        const user = token ? readSessionUser(token) : null;
+        if (!user) {
           res.status(401).json({ authenticated: false });
           return;
         }
-        res.json({ authenticated: true });
+        res.json({
+          authenticated: true,
+          username: user.username,
+          role: user.role,
+          isAdmin: user.isAdmin,
+        });
       } catch {
         res.status(401).json({ authenticated: false });
       }
@@ -245,6 +274,37 @@ export async function createApp(): Promise<Express> {
     });
 
     api.use(requireAuth);
+
+    api.get("/users", requireAdmin, async (_req, res, next) => {
+      try {
+        res.json(await listUsersPublic());
+      } catch (e) {
+        next(e);
+      }
+    });
+
+    api.post("/users", requireAdmin, async (req, res, next) => {
+      try {
+        const username =
+          typeof req.body?.username === "string" ? req.body.username : "";
+        const password =
+          typeof req.body?.password === "string" ? req.body.password : "";
+        const roleRaw =
+          typeof req.body?.role === "string" ? req.body.role.trim() : "user";
+        await createUserAccount({
+          username,
+          password,
+          role: roleRaw === "admin" ? "admin" : "user",
+        });
+        res.status(201).json({ ok: true });
+      } catch (e) {
+        if (e instanceof Error && e.message) {
+          res.status(400).json({ error: e.message });
+          return;
+        }
+        next(e);
+      }
+    });
 
     api.get("/actions/today", async (_req, res, next) => {
       try {
@@ -306,13 +366,12 @@ export async function createApp(): Promise<Express> {
           follow_up_count: 0,
           callback_at: d.callbackAt ?? null,
           last_follow_up_at: null,
+          created_by: req.user!.username,
           created_at: now,
           updated_at: now,
         };
-        await insertLead(row);
-        await logLeadCreated(row);
-        const saved = await getLead(row.id);
-        res.status(201).json(rowToJson(saved!));
+        await Promise.all([insertLead(row), logLeadCreated(row)]);
+        res.status(201).json(rowToJson(row));
       } catch (e) {
         next(e);
       }
@@ -343,6 +402,7 @@ export async function createApp(): Promise<Express> {
           follow_up_count: existing.follow_up_count ?? 0,
           callback_at: existing.callback_at,
           last_follow_up_at: existing.last_follow_up_at,
+          created_by: existing.created_by,
           created_at: existing.created_at,
           updated_at: new Date().toISOString(),
         };
@@ -409,6 +469,18 @@ export async function createApp(): Promise<Express> {
 
     api.delete("/leads/:id", async (req, res, next) => {
       try {
+        const existing = await getLead(req.params.id);
+        if (!existing) {
+          res.status(404).json({ error: "Lead not found." });
+          return;
+        }
+        const user = req.user!;
+        if (!canDeleteLead(user, existing)) {
+          res.status(403).json({
+            error: "You can only delete leads you created. Ask admin to remove this lead.",
+          });
+          return;
+        }
         const changes = await deleteLead(req.params.id);
         if (changes === 0) {
           res.status(404).json({ error: "Lead not found." });
