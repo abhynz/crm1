@@ -136,14 +136,22 @@ async function actionQueueToJson(
 }
 
 let appReady: Promise<Express> | null = null;
+let dataLayerReady: Promise<void> | null = null;
+
+function ensureDataLayer(): Promise<void> {
+  if (!dataLayerReady) {
+    dataLayerReady = (async () => {
+      await initDb();
+      await initActivities();
+    })();
+  }
+  return dataLayerReady;
+}
 
 export async function createApp(): Promise<Express> {
   if (appReady) return appReady;
 
   appReady = (async () => {
-    await initDb();
-    await initActivities();
-
     const app = express();
     app.use(
       cors({
@@ -186,12 +194,27 @@ export async function createApp(): Promise<Express> {
     });
 
     api.get("/auth/me", (req, res) => {
-      const token = req.cookies?.[SESSION_COOKIE];
-      if (!token || !verifySessionToken(token)) {
+      try {
+        const token = req.cookies?.[SESSION_COOKIE];
+        if (!token || !verifySessionToken(token)) {
+          res.status(401).json({ authenticated: false });
+          return;
+        }
+        res.json({ authenticated: true });
+      } catch {
         res.status(401).json({ authenticated: false });
-        return;
       }
-      res.json({ authenticated: true });
+    });
+
+    api.use(async (_req, res, next) => {
+      try {
+        await ensureDataLayer();
+        next();
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Database unavailable.";
+        res.status(500).json({ error: message });
+      }
     });
 
     api.use(requireAuth);

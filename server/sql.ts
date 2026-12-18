@@ -1,32 +1,51 @@
-import { createClient, type Client } from "@libsql/client";
+import type { Client } from "@libsql/client";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
 let client: Client | null = null;
+let clientPromise: Promise<Client> | null = null;
 
-export function getClient(): Client {
-  if (client) return client;
+function requireTursoConfig(): { url: string; authToken: string | undefined } {
+  const url = process.env.TURSO_DATABASE_URL?.trim() ?? "";
+  if (!url) {
+    throw new Error(
+      "TURSO_DATABASE_URL is required in production. Set it in Vercel → Settings → Environment Variables."
+    );
+  }
+  return { url, authToken: process.env.TURSO_AUTH_TOKEN };
+}
 
-  const tursoUrl = process.env.TURSO_DATABASE_URL;
-  if (tursoUrl) {
-    client = createClient({
-      url: tursoUrl,
-      authToken: process.env.TURSO_AUTH_TOKEN,
-    });
-    return client;
+async function openClient(): Promise<Client> {
+  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+
+  if (process.env.VERCEL || tursoUrl) {
+    const { url, authToken } = requireTursoConfig();
+    const { createClient } = await import("@libsql/client/web");
+    return createClient({ url, authToken });
   }
 
+  const { createClient } = await import("@libsql/client");
   const root = path.dirname(fileURLToPath(import.meta.url));
   const dataDir = path.join(root, "..", "data");
   fs.mkdirSync(dataDir, { recursive: true });
   const dbPath = path.join(dataDir, "crm.db").replace(/\\/g, "/");
-  client = createClient({ url: `file:${dbPath}` });
-  return client;
+  return createClient({ url: `file:${dbPath}` });
+}
+
+export async function getClient(): Promise<Client> {
+  if (client) return client;
+  if (!clientPromise) {
+    clientPromise = openClient().then((c) => {
+      client = c;
+      return c;
+    });
+  }
+  return clientPromise;
 }
 
 export async function exec(sql: string, args: unknown[] = []) {
-  return getClient().execute({ sql, args });
+  return (await getClient()).execute({ sql, args });
 }
 
 export async function queryRows(
@@ -39,7 +58,7 @@ export async function queryRows(
 
 export async function runBatch(statements: { sql: string; args?: unknown[] }[]) {
   if (statements.length === 0) return;
-  await getClient().batch(
+  await (await getClient()).batch(
     statements.map((s) => ({ sql: s.sql, args: s.args ?? [] })),
     "write"
   );

@@ -19,6 +19,18 @@ export default async function handler(
   req: VercelRequest,
   res: VercelResponse
 ) {
-  const h = await getHandler();
-  return h(req, res);
+  try {
+    const h = await getHandler();
+    await h(req, res);
+  } catch (err) {
+    console.error("API handler error:", err);
+    if (!res.headersSent) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : "Server error. Check Vercel function logs.",
+      });
+    }
+  }
 }

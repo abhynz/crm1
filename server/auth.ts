@@ -40,7 +40,7 @@ export function verifyLogin(username: string, password: string): boolean {
   const creds = getCredentials();
   return (
     safeEqual(username.trim(), creds.username) &&
-    safeEqual(password, creds.password)
+    safeEqual(password.trim(), creds.password)
   );
 }
 
