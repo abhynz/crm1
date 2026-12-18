@@ -27,7 +27,6 @@ interface UserRow {
 }
 
 let schemaReady: Promise<void> | null = null;
-let envSynced = false;
 
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -53,29 +52,46 @@ function resolveIsAdmin(username: string, role: UserRole): boolean {
   return role === "admin" || isAbhi(username);
 }
 
-/** CRM_USERS=abhi:secret:admin,jane:pass:user */
-function parseCrmUsersEnv(): {
+function parseOneCrmUserEntry(entry: string): {
+  username: string;
+  password: string;
+  role: UserRole;
+} {
+  const parts = entry.split(":");
+  if (parts.length < 2) {
+    throw new Error(
+      `Invalid CRM_USERS entry "${entry}". Use username:password or username:password:role`
+    );
+  }
+  const username = normalizeUsername(parts[0]!);
+  const last = parts[parts.length - 1]!.trim().toLowerCase();
+  if (parts.length >= 3 && (last === "admin" || last === "user")) {
+    return {
+      username,
+      password: parts.slice(1, -1).join(":"),
+      role: normalizeRole(username, last),
+    };
+  }
+  return {
+    username,
+    password: parts.slice(1).join(":"),
+    role: normalizeRole(username, "user"),
+  };
+}
+
+/** CRM_USERS=abhi:secret:admin|jane:pass:user (use | between accounts; : allowed in passwords) */
+export function parseCrmUsersEnv(): {
   username: string;
   password: string;
   role: UserRole;
 }[] {
   const raw = process.env.CRM_USERS?.trim();
   if (raw) {
-    return raw.split(",").map((entry) => {
-      const parts = entry.trim().split(":");
-      if (parts.length < 2) {
-        throw new Error(
-          "CRM_USERS format is username:password or username:password:role"
-        );
-      }
-      const username = normalizeUsername(parts[0]!);
-      const password = parts[1]!;
-      const role = normalizeRole(
-        username,
-        parts[2]?.trim().toLowerCase() ?? "user"
-      );
-      return { username, password, role };
-    });
+    return raw
+      .split(/[,|]/)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .map(parseOneCrmUserEntry);
   }
 
   const username = normalizeUsername(
@@ -116,9 +132,32 @@ async function upsertUser(
   );
 }
 
-async function syncUsersFromEnv(): Promise<void> {
+async function syncOneUserFromEnv(spec: {
+  username: string;
+  password: string;
+  role: UserRole;
+}): Promise<void> {
+  const roleFinal = normalizeRole(spec.username, spec.role);
+  const existing = await queryRows(
+    `SELECT username FROM crm_users WHERE lower(username) = lower(?)`,
+    [spec.username]
+  );
+  if (existing.length === 0) {
+    await upsertUser(spec.username, spec.password, roleFinal);
+    return;
+  }
+  await exec(
+    `UPDATE crm_users SET role = ? WHERE lower(username) = lower(?)`,
+    [roleFinal, spec.username]
+  );
+  if (process.env.CRM_SYNC_PASSWORDS === "1") {
+    await upsertUser(spec.username, spec.password, roleFinal);
+  }
+}
+
+async function ensureEnvUsersExist(): Promise<void> {
   for (const spec of parseCrmUsersEnv()) {
-    await upsertUser(spec.username, spec.password, spec.role);
+    await syncOneUserFromEnv(spec);
   }
 }
 
@@ -138,12 +177,10 @@ export async function ensureUserSchema(): Promise<void> {
   await schemaReady;
 }
 
-/** Full env sync (scrypt) — run on login only, not on every lead API call. */
+/** Ensure accounts from CRM_USERS exist (scrypt only for new users). */
 export async function syncUsersFromEnvForLogin(): Promise<void> {
-  if (envSynced) return;
   await ensureUserSchema();
-  await syncUsersFromEnv();
-  envSynced = true;
+  await ensureEnvUsersExist();
 }
 
 export async function authenticateUser(

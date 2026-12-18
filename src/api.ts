@@ -36,12 +36,19 @@ export async function login(
   username: string,
   password: string
 ): Promise<void> {
-  const res = await fetch("/api/auth/login", {
-    ...fetchOpts,
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
-  });
+  let res: Response;
+  try {
+    res = await fetch("/api/auth/login", {
+      ...fetchOpts,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+  } catch {
+    throw new Error(
+      "Could not reach the server (timeout or network). If you just changed CRM_USERS, check the format and redeploy."
+    );
+  }
   await handleResponse(res);
 }
 
