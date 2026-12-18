@@ -1,0 +1,113 @@
+import { FormEvent, useEffect, useState } from "react";
+import type { Lead } from "../types";
+import { EMPTY_PROFILE, type LeadProfileData } from "../types";
+
+interface Props {
+  open: boolean;
+  lead: Lead | null;
+  onClose: () => void;
+  onSave: (data: LeadProfileData) => Promise<void>;
+}
+
+export function LeadProfileModal({ open, lead, onClose, onSave }: Props) {
+  const [form, setForm] = useState<LeadProfileData>(EMPTY_PROFILE);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (lead) {
+      setForm({
+        name: lead.name,
+        email: lead.email,
+        phone: lead.phone,
+        company: lead.company,
+        source: lead.source,
+      });
+    } else {
+      setForm(EMPTY_PROFILE);
+    }
+    setError(null);
+  }, [open, lead]);
+
+  if (!open) return null;
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      await onSave(form);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
+        <h2>{lead ? "Edit contact" : "Add lead"}</h2>
+        <p className="modal-hint">
+          Name and clinic details change rarely. Use the lead view for status,
+          callbacks, and notes.
+        </p>
+        <form onSubmit={handleSubmit}>
+          <div className="form-grid">
+            <label>
+              Name *
+              <input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                required
+                autoFocus
+                maxLength={200}
+              />
+            </label>
+            <label>
+              Phone
+              <input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              />
+            </label>
+            <label>
+              Email
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </label>
+            <label>
+              Clinic / company
+              <input
+                value={form.company}
+                onChange={(e) => setForm({ ...form, company: e.target.value })}
+              />
+            </label>
+            <label>
+              Source
+              <input
+                value={form.source}
+                onChange={(e) => setForm({ ...form, source: e.target.value })}
+                placeholder="e.g. Google, Doctor referral"
+              />
+            </label>
+          </div>
+          {error && <p className="form-error">{error}</p>}
+          <div className="modal-actions">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? "Saving…" : lead ? "Save contact" : "Create lead"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
