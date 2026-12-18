@@ -26,7 +26,7 @@ export function LoginPage() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-top">
-          <h1>CH CRM</h1>
+          <h1>ClinHat CRM</h1>
           <ThemeSwitcher />
         </div>
         <p className="login-sub">Sign in to manage clinic outreach leads.</p>

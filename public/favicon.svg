@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="ClinHat CRM">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e88e5"/>
+      <stop offset="100%" stop-color="#1565c0"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#bg)"/>
+  <ellipse cx="16" cy="23" rx="11" ry="3.2" fill="#fff" opacity="0.95"/>
+  <path d="M7.5 20.5 16 7.5 24.5 20.5Z" fill="#fff"/>
+  <rect x="14.25" y="11.5" width="3.5" height="8" rx="0.5" fill="#1565c0"/>
+  <rect x="11.5" y="14.25" width="9" height="3.5" rx="0.5" fill="#1565c0"/>
+</svg>

@@ -1213,6 +1213,63 @@ tr:hover td {
   margin-top: 0.25rem;
 }
 
+.app-nav {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-nav-link {
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.app-nav-link:hover {
+  color: var(--text);
+  background: var(--row-hover);
+}
+
+.app-nav-link.active {
+  color: var(--chip-active-text);
+  background: var(--chip-active-bg);
+  border-color: var(--chip-active-border);
+}
+
+.page-heading {
+  margin-bottom: 1rem;
+}
+
+.page-heading h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.35rem;
+}
+
+.search-wrap-page {
+  max-width: 24rem;
+  margin-bottom: 1rem;
+}
+
+.dashboard-leads-link {
+  margin-top: 0.5rem;
+}
+
+.text-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
 .leads-toolbar {
   display: flex;
   justify-content: flex-end;

@@ -337,6 +337,7 @@ export async function getTodayActionQueue(): Promise<TodayActionItem[]> {
   const newLeads = await queryLeads(
     `SELECT * FROM leads
      WHERE status = 'new' AND follow_up_count = 0
+       AND date(created_at, 'localtime') < date('now', 'localtime')
        AND status NOT IN (${closedList})
      ORDER BY datetime(created_at) ASC
      LIMIT 50`
