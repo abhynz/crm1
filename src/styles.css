@@ -1213,6 +1213,12 @@ tr:hover td {
   margin-top: 0.25rem;
 }
 
+.leads-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0.75rem 0 0.5rem;
+}
+
 .user-chip {
   font-size: 0.85rem;
   color: var(--text-muted);

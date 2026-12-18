@@ -243,6 +243,12 @@ export default function App() {
 
       <LeadFilters filters={filters} onChange={setFilters} />
 
+      <div className="leads-toolbar">
+        <button type="button" className="btn btn-primary" onClick={openAdd}>
+          + Add lead
+        </button>
+      </div>
+
       <div className="card">
         {loading ? (
           <p className="loading">Loading leads…</p>

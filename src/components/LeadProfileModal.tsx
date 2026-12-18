@@ -47,7 +47,7 @@ export function LeadProfileModal({ open, lead, onClose, onSave }: Props) {
   }
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" onClick={onClose}>
+    <div className="overlay" role="dialog" aria-modal="true">
       <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
         <h2>{lead ? "Edit contact" : "Add lead"}</h2>
         <p className="modal-hint">
