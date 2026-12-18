@@ -365,7 +365,12 @@ export async function adjustLeadFollowUpCount(
     [next, last_follow_up_at, now, leadId]
   );
 
-  return getLead(leadId);
+  return {
+    ...existing,
+    follow_up_count: next,
+    last_follow_up_at,
+    updated_at: now,
+  };
 }
 
 const closedList = CLOSED_STATUSES.map(() => "?").join(", ");
@@ -375,96 +380,89 @@ async function queryLeads(sql: string) {
   return rows.map(mapLead);
 }
 
+function pushQueueItems(
+  items: TodayActionItem[],
+  seen: Set<string>,
+  leads: LeadRow[],
+  priority: number,
+  reason: TodayActionItem["reason"],
+  subtitle: string
+) {
+  for (const lead of leads) {
+    if (seen.has(lead.id)) continue;
+    seen.add(lead.id);
+    items.push({
+      priority,
+      reason,
+      title: lead.name,
+      subtitle,
+      lead,
+    });
+  }
+}
+
 export async function getTodayActionQueue(): Promise<TodayActionItem[]> {
+  const closedParams = [...CLOSED_STATUSES];
+  const [overdue, today, newLeads, stale] = await Promise.all([
+    queryRows(
+      `SELECT * FROM leads
+       WHERE callback_at IS NOT NULL AND datetime(callback_at) < datetime('now')
+         AND status NOT IN (${closedList})
+       ORDER BY datetime(callback_at) ASC`,
+      closedParams
+    ).then((rows) => rows.map(mapLead)),
+    queryRows(
+      `SELECT * FROM leads
+       WHERE callback_at IS NOT NULL
+         AND date(callback_at, 'localtime') = date('now', 'localtime')
+         AND datetime(callback_at) >= datetime('now')
+         AND status NOT IN (${closedList})
+       ORDER BY datetime(callback_at) ASC`,
+      closedParams
+    ).then((rows) => rows.map(mapLead)),
+    queryRows(
+      `SELECT * FROM leads
+       WHERE status = 'new' AND follow_up_count = 0
+         AND date(created_at, 'localtime') < date('now', 'localtime')
+         AND status NOT IN (${closedList})
+       ORDER BY datetime(created_at) ASC
+       LIMIT 50`,
+      closedParams
+    ).then((rows) => rows.map(mapLead)),
+    queryRows(
+      `SELECT * FROM leads
+       WHERE status = 'no_response'
+         AND (
+           last_follow_up_at IS NULL
+           OR datetime(last_follow_up_at) < datetime('now', '-2 days')
+         )
+         AND status NOT IN (${closedList})
+       ORDER BY datetime(COALESCE(last_follow_up_at, created_at)) ASC
+       LIMIT 30`,
+      closedParams
+    ).then((rows) => rows.map(mapLead)),
+  ]);
+
   const items: TodayActionItem[] = [];
   const seen = new Set<string>();
-
-  const overdue = await queryLeads(
-    `SELECT * FROM leads
-     WHERE callback_at IS NOT NULL AND datetime(callback_at) < datetime('now')
-       AND status NOT IN (${closedList})
-     ORDER BY datetime(callback_at) ASC`
-  );
-
-  for (const lead of overdue) {
-    seen.add(lead.id);
-    items.push({
-      priority: 1,
-      reason: "overdue_callback",
-      title: lead.name,
-      subtitle: "Overdue callback",
-      lead,
-    });
-  }
-
-  const today = await queryLeads(
-    `SELECT * FROM leads
-     WHERE callback_at IS NOT NULL
-       AND date(callback_at, 'localtime') = date('now', 'localtime')
-       AND datetime(callback_at) >= datetime('now')
-       AND status NOT IN (${closedList})
-     ORDER BY datetime(callback_at) ASC`
-  );
-
-  for (const lead of today) {
-    if (seen.has(lead.id)) continue;
-    seen.add(lead.id);
-    items.push({
-      priority: 2,
-      reason: "callback_today",
-      title: lead.name,
-      subtitle: "Callback scheduled today",
-      lead,
-    });
-  }
-
-  const newLeads = await queryLeads(
-    `SELECT * FROM leads
-     WHERE status = 'new' AND follow_up_count = 0
-       AND date(created_at, 'localtime') < date('now', 'localtime')
-       AND status NOT IN (${closedList})
-     ORDER BY datetime(created_at) ASC
-     LIMIT 50`
-  );
-
-  for (const lead of newLeads) {
-    if (seen.has(lead.id)) continue;
-    seen.add(lead.id);
-    items.push({
-      priority: 3,
-      reason: "new_untouched",
-      title: lead.name,
-      subtitle: "New lead — not contacted yet",
-      lead,
-    });
-  }
-
-  const stale = await queryLeads(
-    `SELECT * FROM leads
-     WHERE status = 'no_response'
-       AND (
-         last_follow_up_at IS NULL
-         OR datetime(last_follow_up_at) < datetime('now', '-2 days')
-       )
-       AND status NOT IN (${closedList})
-     ORDER BY datetime(COALESCE(last_follow_up_at, created_at)) ASC
-     LIMIT 30`
-  );
-
-  for (const lead of stale) {
-    if (seen.has(lead.id)) continue;
-    seen.add(lead.id);
-    items.push({
-      priority: 4,
-      reason: "no_response_retry",
-      title: lead.name,
-      subtitle: "No response — retry follow-up",
-      lead,
-    });
-  }
+  pushQueueItems(items, seen, overdue, 1, "overdue_callback", "Overdue callback");
+  pushQueueItems(items, seen, today, 2, "callback_today", "Callback scheduled today");
+  pushQueueItems(items, seen, newLeads, 3, "new_untouched", "New lead — not contacted yet");
+  pushQueueItems(items, seen, stale, 4, "no_response_retry", "No response — retry follow-up");
 
   items.sort((a, b) => a.priority - b.priority);
   return items;
+}
+
+export async function getActionQueues(): Promise<{
+  today: TodayActionItem[];
+  tomorrow: TodayActionItem[];
+}> {
+  const [today, tomorrow] = await Promise.all([
+    getTodayActionQueue(),
+    getTomorrowActionQueue(),
+  ]);
+  return { today, tomorrow };
 }
 
 export async function getTomorrowActionQueue(): Promise<TodayActionItem[]> {

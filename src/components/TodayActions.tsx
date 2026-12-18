@@ -86,8 +86,9 @@ export function TodayActions({ onOpenLead, refreshKey }: Props) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    Promise.all([api.fetchTodayActions(), api.fetchTomorrowActions()])
-      .then(([todayData, tomorrowData]) => {
+    api
+      .fetchActionQueues()
+      .then(({ today: todayData, tomorrow: tomorrowData }) => {
         if (cancelled) return;
         setToday(todayData);
         setTomorrow(tomorrowData);

@@ -1,5 +1,17 @@
 import { normalizeStatus } from "./db.js";
 
+const LEAD_SOURCES = new Set(["google", "meta", "reference"]);
+
+export function normalizeLeadSource(source: string): string {
+  const lower = source.trim().toLowerCase();
+  if (lower === "meta" || lower === "facebook" || lower === "fb") return "meta";
+  if (lower === "reference" || lower === "referral" || lower === "ref") {
+    return "reference";
+  }
+  if (LEAD_SOURCES.has(lower)) return lower;
+  return "google";
+}
+
 export interface LeadInput {
   name?: string;
   email?: string;
@@ -55,7 +67,7 @@ export function validateLeadInput(
   const email = typeof body.email === "string" ? body.email.trim() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   const company = typeof body.company === "string" ? body.company.trim() : "";
-  let source = typeof body.source === "string" ? body.source.trim() : "";
+  let source = typeof body.source === "string" ? normalizeLeadSource(body.source) : "";
   if (!partial && !source) {
     source = "google";
   }

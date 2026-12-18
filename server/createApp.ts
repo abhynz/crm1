@@ -11,6 +11,7 @@ import {
   activityToJson,
   adjustLeadFollowUpCount,
   applyLeadTouch,
+  getActionQueues,
   getTodayActionQueue,
   getTomorrowActionQueue,
   initActivities,
@@ -306,6 +307,18 @@ export async function createApp(): Promise<Express> {
       }
     });
 
+    api.get("/actions/queues", async (_req, res, next) => {
+      try {
+        const queues = await getActionQueues();
+        res.json({
+          today: await actionQueueToJson(queues.today),
+          tomorrow: await actionQueueToJson(queues.tomorrow),
+        });
+      } catch (e) {
+        next(e);
+      }
+    });
+
     api.get("/actions/today", async (_req, res, next) => {
       try {
         res.json(await actionQueueToJson(await getTodayActionQueue()));
@@ -397,8 +410,10 @@ export async function createApp(): Promise<Express> {
           phone: d.phone ?? existing.phone,
           company: d.company ?? existing.company,
           status: existing.status,
-          source: d.source ?? existing.source,
-          notes: d.notes ?? existing.notes,
+          source:
+            typeof req.body?.source === "string" ? d.source : existing.source,
+          notes:
+            typeof req.body?.notes === "string" ? d.notes : existing.notes,
           follow_up_count: existing.follow_up_count ?? 0,
           callback_at: existing.callback_at,
           last_follow_up_at: existing.last_follow_up_at,

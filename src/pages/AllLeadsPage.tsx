@@ -1,29 +1,18 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type MouseEvent,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api";
 import { formatCallbackWhen, formatDateShort } from "../datetime";
-import { FollowUpCounter } from "../components/FollowUpCounter";
 import { LeadFilters } from "../components/LeadFilters";
 import { useLeadWorkspace } from "../LeadWorkspace";
-import { useAuth } from "../auth";
-import type { Lead, LeadListFilters } from "../types";
+import type { LeadListFilters } from "../types";
 import {
-  canDeleteLead,
   DEFAULT_FILTERS,
   isCallbackOverdue,
-  phoneTelUri,
   statusBadgeClass,
   statusLabel,
   truncateNotes,
 } from "../types";
 
 export function AllLeadsPage() {
-  const { username, isAdmin } = useAuth();
   const { openDetail, openAdd, showToast, registerOnLeadsMutated } =
     useLeadWorkspace();
   const [filters, setFilters] = useState<LeadListFilters>(DEFAULT_FILTERS);
@@ -75,6 +64,10 @@ export function AllLeadsPage() {
           });
           return;
         }
+        if (event.kind === "delete") {
+          setLeads((prev) => prev.filter((l) => l.id !== event.id));
+          return;
+        }
         void load({ silent: true });
       }),
     [registerOnLeadsMutated, load]
@@ -87,59 +80,6 @@ export function AllLeadsPage() {
     }
     return { total: leads.length, overdue };
   }, [leads]);
-
-  async function handleFollowUpAdjust(lead: Lead, delta: 1 | -1) {
-    try {
-      const updated = await api.adjustFollowUpCount(lead.id, delta);
-      setLeads((prev) =>
-        prev.map((l) =>
-          l.id === lead.id
-            ? { ...l, followUpCount: updated.followUpCount, lastFollowUpAt: updated.lastFollowUpAt }
-            : l
-        )
-      );
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Could not update follow-up count.",
-        true
-      );
-    }
-  }
-
-  async function handleQuickFollowUp(e: MouseEvent, lead: Lead) {
-    e.stopPropagation();
-    try {
-      const updated = await api.logFollowUp(lead.id);
-      showToast(`Follow-up logged for ${lead.name}.`);
-      setLeads((prev) =>
-        prev.map((l) => (l.id === lead.id ? { ...l, ...updated } : l))
-      );
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to log follow-up.",
-        true
-      );
-    }
-  }
-
-  async function handleDelete(e: MouseEvent, lead: Lead) {
-    e.stopPropagation();
-    if (
-      !window.confirm(`Delete lead "${lead.name}"? This cannot be undone.`)
-    ) {
-      return;
-    }
-    try {
-      await api.deleteLead(lead.id);
-      setLeads((prev) => prev.filter((l) => l.id !== lead.id));
-      showToast("Lead deleted.");
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to delete.",
-        true
-      );
-    }
-  }
 
   const hasFilterActive =
     filtersDebounced.status ||
@@ -214,12 +154,10 @@ export function AllLeadsPage() {
                   <th>Callback</th>
                   <th>Follow-ups</th>
                   <th>Added by</th>
-                  <th aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
                 {leads.map((lead) => {
-                  const tel = phoneTelUri(lead.phone);
                   const overdue = isCallbackOverdue(lead);
                   return (
                     <tr
@@ -229,15 +167,7 @@ export function AllLeadsPage() {
                     >
                       <td className="cell-name">{lead.name}</td>
                       <td className="cell-muted">{lead.company || "—"}</td>
-                      <td className="cell-muted" onClick={(e) => e.stopPropagation()}>
-                        {tel ? (
-                          <a className="phone-link" href={tel}>
-                            {lead.phone}
-                          </a>
-                        ) : (
-                          lead.phone || "—"
-                        )}
-                      </td>
+                      <td className="cell-muted">{lead.phone || "—"}</td>
                       <td>
                         <span className={`badge ${statusBadgeClass(lead.status)}`}>
                           {statusLabel(lead.status)}
@@ -260,39 +190,9 @@ export function AllLeadsPage() {
                         {formatCallbackWhen(lead.callbackAt)}
                       </td>
                       <td className="cell-followups">
-                        <FollowUpCounter
-                          compact
-                          count={lead.followUpCount}
-                          onAdjust={(delta) => handleFollowUpAdjust(lead, delta)}
-                        />
+                        <span className="followup-count">{lead.followUpCount}</span>
                       </td>
                       <td className="cell-muted">{lead.createdBy || "—"}</td>
-                      <td onClick={(e) => e.stopPropagation()}>
-                        <div className="actions">
-                          {tel && (
-                            <a className="btn btn-primary btn-icon call-btn" href={tel}>
-                              Call
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-icon"
-                            title="Log follow-up"
-                            onClick={(e) => handleQuickFollowUp(e, lead)}
-                          >
-                            + F/U
-                          </button>
-                          {canDeleteLead(lead, { username, isAdmin }) && (
-                            <button
-                              type="button"
-                              className="btn btn-danger"
-                              onClick={(e) => handleDelete(e, lead)}
-                            >
-                              Delete
-                            </button>
-                          )}
-                        </div>
-                      </td>
                     </tr>
                   );
                 })}

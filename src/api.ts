@@ -116,6 +116,14 @@ export async function fetchTomorrowActions(): Promise<TodayAction[]> {
   return handleResponse<TodayAction[]>(res);
 }
 
+export async function fetchActionQueues(): Promise<{
+  today: TodayAction[];
+  tomorrow: TodayAction[];
+}> {
+  const res = await fetch("/api/actions/queues", fetchOpts);
+  return handleResponse<{ today: TodayAction[]; tomorrow: TodayAction[] }>(res);
+}
+
 export async function createLead(payload: LeadProfileData): Promise<Lead> {
   const res = await fetch("/api/leads", {
     ...fetchOpts,

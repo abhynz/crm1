@@ -154,6 +154,27 @@ export const STATUS_ORDER: LeadStatus[] = [
   "closed_lost",
 ];
 
+export const LEAD_SOURCES = ["google", "meta", "reference"] as const;
+export type LeadSource = (typeof LEAD_SOURCES)[number];
+
+export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
+  google: "Google",
+  meta: "Meta",
+  reference: "Reference",
+};
+
+export function normalizeLeadSource(source: string): LeadSource {
+  const lower = source.trim().toLowerCase();
+  if (lower === "meta" || lower === "facebook" || lower === "fb") return "meta";
+  if (lower === "reference" || lower === "referral" || lower === "ref") {
+    return "reference";
+  }
+  if ((LEAD_SOURCES as readonly string[]).includes(lower)) {
+    return lower as LeadSource;
+  }
+  return "google";
+}
+
 export const EMPTY_PROFILE: LeadProfileData = {
   name: "",
   email: "",

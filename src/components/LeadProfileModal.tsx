@@ -1,6 +1,12 @@
 import { FormEvent, useEffect, useState } from "react";
 import type { Lead } from "../types";
-import { EMPTY_PROFILE, type LeadProfileData } from "../types";
+import {
+  EMPTY_PROFILE,
+  LEAD_SOURCES,
+  LEAD_SOURCE_LABELS,
+  normalizeLeadSource,
+  type LeadProfileData,
+} from "../types";
 
 interface Props {
   open: boolean;
@@ -22,7 +28,7 @@ export function LeadProfileModal({ open, lead, onClose, onSave }: Props) {
         email: lead.email,
         phone: lead.phone,
         company: lead.company,
-        source: lead.source,
+        source: normalizeLeadSource(lead.source),
         notes: lead.notes,
       });
     } else {
@@ -91,11 +97,18 @@ export function LeadProfileModal({ open, lead, onClose, onSave }: Props) {
             </label>
             <label>
               Source
-              <input
-                value={form.source}
-                onChange={(e) => setForm({ ...form, source: e.target.value })}
-                placeholder="e.g. Google, Doctor referral"
-              />
+              <select
+                value={normalizeLeadSource(form.source)}
+                onChange={(e) =>
+                  setForm({ ...form, source: e.target.value })
+                }
+              >
+                {LEAD_SOURCES.map((value) => (
+                  <option key={value} value={value}>
+                    {LEAD_SOURCE_LABELS[value]}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="span-full">
               Notes

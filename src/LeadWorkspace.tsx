@@ -17,6 +17,7 @@ interface Toast {
 
 export type LeadsSyncEvent =
   | { kind: "upsert"; lead: Lead }
+  | { kind: "delete"; id: string }
   | { kind: "reload" };
 
 interface LeadWorkspaceState {
@@ -128,6 +129,7 @@ export function LeadWorkspaceProvider({ children, onSaveLead }: ProviderProps) {
       <LeadDetailPanel
         leadId={detailLeadId}
         onClose={() => setDetailLeadId(null)}
+        onDeleted={(id) => emitSync({ kind: "delete", id })}
         onUpdated={() => emitSync({ kind: "reload" })}
         onEditProfile={openProfile}
       />

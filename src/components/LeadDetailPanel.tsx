@@ -2,7 +2,9 @@ import { FormEvent, useEffect, useState } from "react";
 import * as api from "../api";
 import { datetimeLocalToIso, formatCallbackWhen, isoToDatetimeLocal } from "../datetime";
 import type { Lead, LeadDetail, LeadTouchData } from "../types";
+import { useAuth } from "../auth";
 import {
+  canDeleteLead,
   STATUS_LABELS,
   STATUS_ORDER,
   phoneTelUri,
@@ -17,6 +19,7 @@ interface Props {
   leadId: string | null;
   onClose: () => void;
   onUpdated: () => void;
+  onDeleted?: (id: string) => void;
   onEditProfile: (lead: Lead) => void;
 }
 
@@ -24,8 +27,10 @@ export function LeadDetailPanel({
   leadId,
   onClose,
   onUpdated,
+  onDeleted,
   onEditProfile,
 }: Props) {
+  const { username, isAdmin } = useAuth();
   const [detail, setDetail] = useState<LeadDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +113,27 @@ export function LeadDetailPanel({
 
   async function handleQuickFollowUp() {
     await handleTouch({ countAsFollowUp: true, note: note.trim() || undefined });
+  }
+
+  async function handleDeleteLead() {
+    if (!leadId || !detail) return;
+    if (
+      !window.confirm(`Delete lead "${detail.name}"? This cannot be undone.`)
+    ) {
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await api.deleteLead(leadId);
+      onDeleted?.(leadId);
+      onClose();
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete lead.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleFollowUpAdjust(delta: 1 | -1) {
@@ -241,6 +267,19 @@ export function LeadDetailPanel({
               </div>
               <ActivityTimeline items={lead.history} />
             </section>
+
+            {canDeleteLead(lead, { username, isAdmin }) && (
+              <section className="drawer-section drawer-danger-zone">
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={saving}
+                  onClick={() => void handleDeleteLead()}
+                >
+                  Delete lead
+                </button>
+              </section>
+            )}
           </div>
         ) : null}
       </div>
