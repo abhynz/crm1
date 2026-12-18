@@ -143,12 +143,34 @@ async function actionQueueToJson(
 let appReady: Promise<Express> | null = null;
 let dataLayerReady: Promise<void> | null = null;
 
+const DB_STARTUP_MS = 8_000;
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  message: string
+): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]);
+}
+
 function ensureDataLayer(): Promise<void> {
   if (!dataLayerReady) {
-    dataLayerReady = (async () => {
-      await initDb();
-      await initActivities();
-    })();
+    dataLayerReady = withTimeout(
+      (async () => {
+        await initDb();
+        await initActivities();
+      })(),
+      DB_STARTUP_MS,
+      "Database startup timed out. Check TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in Vercel, and use a Turso region close to your users."
+    ).catch((err) => {
+      dataLayerReady = null;
+      throw err;
+    });
   }
   return dataLayerReady;
 }
@@ -411,6 +433,13 @@ export async function createApp(): Promise<Express> {
     );
 
     app.use("/api", api);
+
+    if (process.env.VERCEL) {
+      void ensureDataLayer().catch((e) =>
+        console.error("DB warmup failed:", e)
+      );
+    }
+
     return app;
   })();
 

@@ -22,7 +22,9 @@ async function openClient(): Promise<Client> {
   if (process.env.VERCEL || tursoUrl) {
     const { url, authToken } = requireTursoConfig();
     const { createClient } = await import("@libsql/client/web");
-    return createClient({ url, authToken });
+    const remote = createClient({ url, authToken });
+    await remote.execute("SELECT 1");
+    return remote;
   }
 
   const { createClient } = await import("@libsql/client");

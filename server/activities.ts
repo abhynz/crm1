@@ -87,7 +87,9 @@ export async function initActivities(): Promise<void> {
           sql: "CREATE INDEX IF NOT EXISTS idx_activities_created ON lead_activities(created_at)",
         },
       ]);
-      await backfillCreatedEvents();
+      if (!process.env.VERCEL) {
+        await backfillCreatedEvents();
+      }
     })();
   }
   await activitiesReady;

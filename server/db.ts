@@ -107,10 +107,25 @@ export function mapLead(row: Record<string, unknown>): LeadRow {
   };
 }
 
-async function ensureColumn(column: string, alterSql: string) {
+async function ensureLeadExtensionColumns() {
   const cols = await queryRows("PRAGMA table_info(leads)");
-  if (!cols.some((c) => c.name === column)) {
-    await exec(alterSql);
+  const names = new Set(cols.map((c) => String(c.name)));
+  const alters: { sql: string }[] = [];
+  if (!names.has("follow_up_count")) {
+    alters.push({
+      sql: "ALTER TABLE leads ADD COLUMN follow_up_count INTEGER NOT NULL DEFAULT 0",
+    });
+  }
+  if (!names.has("callback_at")) {
+    alters.push({ sql: "ALTER TABLE leads ADD COLUMN callback_at TEXT" });
+  }
+  if (!names.has("last_follow_up_at")) {
+    alters.push({
+      sql: "ALTER TABLE leads ADD COLUMN last_follow_up_at TEXT",
+    });
+  }
+  if (alters.length > 0) {
+    await runBatch(alters);
   }
 }
 
@@ -140,18 +155,7 @@ export async function initDb(): Promise<void> {
           sql: "CREATE INDEX IF NOT EXISTS idx_leads_created ON leads(created_at)",
         },
       ]);
-      await ensureColumn(
-        "follow_up_count",
-        "ALTER TABLE leads ADD COLUMN follow_up_count INTEGER NOT NULL DEFAULT 0"
-      );
-      await ensureColumn(
-        "callback_at",
-        "ALTER TABLE leads ADD COLUMN callback_at TEXT"
-      );
-      await ensureColumn(
-        "last_follow_up_at",
-        "ALTER TABLE leads ADD COLUMN last_follow_up_at TEXT"
-      );
+      await ensureLeadExtensionColumns();
       await exec("CREATE INDEX IF NOT EXISTS idx_leads_callback ON leads(callback_at)");
       await runBatch([
         { sql: "UPDATE leads SET status = 'called' WHERE status = 'contacted'" },
