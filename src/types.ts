@@ -80,6 +80,7 @@ export interface LeadProfileData {
   phone: string;
   company: string;
   source: string;
+  notes: string;
 }
 
 export interface LeadTouchData {
@@ -159,7 +160,15 @@ export const EMPTY_PROFILE: LeadProfileData = {
   phone: "",
   company: "",
   source: "google",
+  notes: "",
 };
+
+export function truncateNotes(notes: string, max = 72): string {
+  const t = notes.trim();
+  if (!t) return "";
+  if (t.length <= max) return t;
+  return `${t.slice(0, max - 1)}…`;
+}
 
 export function canDeleteLead(
   lead: Lead,

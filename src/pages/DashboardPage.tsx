@@ -9,8 +9,10 @@ export function DashboardPage() {
 
   useEffect(
     () =>
-      registerOnLeadsMutated(() => {
-        setRefreshKey((k) => k + 1);
+      registerOnLeadsMutated((event) => {
+        if (event.kind === "reload") {
+          setRefreshKey((k) => k + 1);
+        }
       }),
     [registerOnLeadsMutated]
   );

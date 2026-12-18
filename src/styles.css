@@ -366,6 +366,17 @@ tr:hover td {
   gap: 1rem;
 }
 
+.form-grid .span-full {
+  grid-column: 1 / -1;
+}
+
+.cell-notes {
+  max-width: 14rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .form-grid label {
   display: flex;
   flex-direction: column;
@@ -1268,6 +1279,52 @@ tr:hover td {
 
 .text-link:hover {
   text-decoration: underline;
+}
+
+.followup-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  vertical-align: middle;
+}
+
+.followup-stepper-compact .followup-step-btn {
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.followup-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.followup-step-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.followup-step-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.section-head-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
 }
 
 .leads-toolbar {

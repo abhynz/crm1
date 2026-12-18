@@ -7,6 +7,7 @@ import {
 } from "react";
 import * as api from "../api";
 import { formatCallbackWhen, formatDateShort } from "../datetime";
+import { FollowUpCounter } from "../components/FollowUpCounter";
 import { LeadFilters } from "../components/LeadFilters";
 import { useLeadWorkspace } from "../LeadWorkspace";
 import { useAuth } from "../auth";
@@ -18,6 +19,7 @@ import {
   phoneTelUri,
   statusBadgeClass,
   statusLabel,
+  truncateNotes,
 } from "../types";
 
 export function AllLeadsPage() {
@@ -35,26 +37,48 @@ export function AllLeadsPage() {
     return () => clearTimeout(t);
   }, [filters]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await api.fetchLeads(filtersDebounced);
-      setLeads(data);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to load leads.",
-        true
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [filtersDebounced, showToast]);
+  const load = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!options?.silent) setLoading(true);
+      try {
+        const data = await api.fetchLeads(filtersDebounced);
+        setLeads(data);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : "Failed to load leads.",
+          true
+        );
+      } finally {
+        if (!options?.silent) setLoading(false);
+      }
+    },
+    [filtersDebounced, showToast]
+  );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
-  useEffect(() => registerOnLeadsMutated(load), [registerOnLeadsMutated, load]);
+  useEffect(
+    () =>
+      registerOnLeadsMutated((event) => {
+        if (event.kind === "upsert") {
+          const saved = event.lead;
+          setLeads((prev) => {
+            const idx = prev.findIndex((l) => l.id === saved.id);
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = { ...next[idx], ...saved };
+              return next;
+            }
+            return [saved, ...prev];
+          });
+          return;
+        }
+        void load({ silent: true });
+      }),
+    [registerOnLeadsMutated, load]
+  );
 
   const stats = useMemo(() => {
     let overdue = 0;
@@ -64,12 +88,32 @@ export function AllLeadsPage() {
     return { total: leads.length, overdue };
   }, [leads]);
 
+  async function handleFollowUpAdjust(lead: Lead, delta: 1 | -1) {
+    try {
+      const updated = await api.adjustFollowUpCount(lead.id, delta);
+      setLeads((prev) =>
+        prev.map((l) =>
+          l.id === lead.id
+            ? { ...l, followUpCount: updated.followUpCount, lastFollowUpAt: updated.lastFollowUpAt }
+            : l
+        )
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not update follow-up count.",
+        true
+      );
+    }
+  }
+
   async function handleQuickFollowUp(e: MouseEvent, lead: Lead) {
     e.stopPropagation();
     try {
-      await api.logFollowUp(lead.id);
+      const updated = await api.logFollowUp(lead.id);
       showToast(`Follow-up logged for ${lead.name}.`);
-      await load();
+      setLeads((prev) =>
+        prev.map((l) => (l.id === lead.id ? { ...l, ...updated } : l))
+      );
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to log follow-up.",
@@ -87,8 +131,8 @@ export function AllLeadsPage() {
     }
     try {
       await api.deleteLead(lead.id);
+      setLeads((prev) => prev.filter((l) => l.id !== lead.id));
       showToast("Lead deleted.");
-      await load();
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to delete.",
@@ -166,6 +210,7 @@ export function AllLeadsPage() {
                   <th>Clinic</th>
                   <th>Phone</th>
                   <th>Status</th>
+                  <th>Notes</th>
                   <th>Callback</th>
                   <th>Follow-ups</th>
                   <th>Added by</th>
@@ -199,6 +244,12 @@ export function AllLeadsPage() {
                         </span>
                       </td>
                       <td
+                        className="cell-muted cell-notes"
+                        title={lead.notes.trim() || undefined}
+                      >
+                        {truncateNotes(lead.notes) || "—"}
+                      </td>
+                      <td
                         className={`cell-muted${overdue ? " cell-overdue" : ""}`}
                         title={
                           lead.lastFollowUpAt
@@ -209,7 +260,11 @@ export function AllLeadsPage() {
                         {formatCallbackWhen(lead.callbackAt)}
                       </td>
                       <td className="cell-followups">
-                        <span className="followup-count">{lead.followUpCount}</span>
+                        <FollowUpCounter
+                          compact
+                          count={lead.followUpCount}
+                          onAdjust={(delta) => handleFollowUpAdjust(lead, delta)}
+                        />
                       </td>
                       <td className="cell-muted">{lead.createdBy || "—"}</td>
                       <td onClick={(e) => e.stopPropagation()}>

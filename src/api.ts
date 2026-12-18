@@ -165,6 +165,19 @@ export async function logFollowUp(
   return handleResponse<Lead>(res);
 }
 
+export async function adjustFollowUpCount(
+  id: string,
+  delta: 1 | -1
+): Promise<LeadDetail> {
+  const res = await fetch(`/api/leads/${id}/follow-up-count`, {
+    ...fetchOpts,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ delta }),
+  });
+  return handleResponse<LeadDetail>(res);
+}
+
 export async function deleteLead(id: string): Promise<void> {
   const res = await fetch(`/api/leads/${id}`, {
     ...fetchOpts,

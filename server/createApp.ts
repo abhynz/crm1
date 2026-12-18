@@ -9,12 +9,13 @@ import express, {
 import { v4 as uuidv4 } from "uuid";
 import {
   activityToJson,
+  adjustLeadFollowUpCount,
   applyLeadTouch,
   getTodayActionQueue,
   getTomorrowActionQueue,
   initActivities,
   listActivities,
-  logLeadCreated,
+  persistNewLead,
   logProfileChanges,
 } from "./activities.js";
 import {
@@ -37,7 +38,6 @@ import {
   deleteLead,
   getLead,
   initDb,
-  insertLead,
   listLeads,
   normalizeStatus,
   updateLead,
@@ -370,7 +370,7 @@ export async function createApp(): Promise<Express> {
           created_at: now,
           updated_at: now,
         };
-        await Promise.all([insertLead(row), logLeadCreated(row)]);
+        await persistNewLead(row);
         res.status(201).json(rowToJson(row));
       } catch (e) {
         next(e);
@@ -398,7 +398,7 @@ export async function createApp(): Promise<Express> {
           company: d.company ?? existing.company,
           status: existing.status,
           source: d.source ?? existing.source,
-          notes: existing.notes,
+          notes: d.notes ?? existing.notes,
           follow_up_count: existing.follow_up_count ?? 0,
           callback_at: existing.callback_at,
           last_follow_up_at: existing.last_follow_up_at,
@@ -421,6 +421,8 @@ export async function createApp(): Promise<Express> {
           changed.company = row.company || "(cleared)";
         if (row.source !== existing.source)
           changed.source = row.source || "(cleared)";
+        if (row.notes !== existing.notes)
+          changed.notes = row.notes ? "(updated)" : "(cleared)";
 
         await updateLead(row);
         await logProfileChanges(existing, row, changed);
@@ -463,6 +465,31 @@ export async function createApp(): Promise<Express> {
         }
         res.json(rowToJson(updated));
       } catch (e) {
+        next(e);
+      }
+    });
+
+    api.post("/leads/:id/follow-up-count", async (req, res, next) => {
+      try {
+        const raw = req.body?.delta;
+        const delta =
+          raw === 1 || raw === "1" ? 1 : raw === -1 || raw === "-1" ? -1 : NaN;
+        if (Number.isNaN(delta)) {
+          res.status(400).json({ error: "delta must be 1 or -1." });
+          return;
+        }
+        const updated = await adjustLeadFollowUpCount(req.params.id, delta);
+        if (!updated) {
+          res.status(404).json({ error: "Lead not found." });
+          return;
+        }
+        const history = (await listActivities(req.params.id)).map(activityToJson);
+        res.json({ ...rowToJson(updated), history });
+      } catch (e) {
+        if (e instanceof Error && e.message) {
+          res.status(400).json({ error: e.message });
+          return;
+        }
         next(e);
       }
     });

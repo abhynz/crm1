@@ -181,6 +181,49 @@ export async function logLeadCreated(lead: LeadRow): Promise<void> {
   });
 }
 
+/** Single Turso round-trip for new lead + created activity. */
+export async function persistNewLead(row: LeadRow): Promise<void> {
+  const activityId = uuidv4();
+  const createdNote = row.notes?.trim() || "Lead added to CRM";
+  await runBatch([
+    {
+      sql: `INSERT INTO leads (
+        id, name, email, phone, company, status, source, notes,
+        follow_up_count, callback_at, last_follow_up_at, created_by, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        row.id,
+        row.name,
+        row.email,
+        row.phone,
+        row.company,
+        row.status,
+        row.source,
+        row.notes,
+        row.follow_up_count,
+        row.callback_at,
+        row.last_follow_up_at,
+        row.created_by,
+        row.created_at,
+        row.updated_at,
+      ],
+    },
+    {
+      sql: `INSERT INTO lead_activities (
+        id, lead_id, type, created_at, from_status, to_status, note, callback_at, meta
+      ) VALUES (?, ?, 'created', ?, NULL, ?, ?, ?, NULL)`,
+      args: [
+        activityId,
+        row.id,
+        row.created_at,
+        row.status,
+        createdNote,
+        row.callback_at,
+      ],
+    },
+  ]);
+}
+
 export async function logProfileChanges(
   _before: LeadRow,
   after: LeadRow,
@@ -279,6 +322,47 @@ export async function applyLeadTouch(
       now,
       leadId,
     ]
+  );
+
+  return getLead(leadId);
+}
+
+export async function adjustLeadFollowUpCount(
+  leadId: string,
+  delta: number
+): Promise<LeadRow | undefined> {
+  if (delta !== 1 && delta !== -1) {
+    throw new Error("Follow-up adjustment must be +1 or -1.");
+  }
+  const existing = await getLead(leadId);
+  if (!existing) return undefined;
+
+  const current = existing.follow_up_count ?? 0;
+  const next = current + delta;
+  if (next < 0) {
+    throw new Error("Follow-up count cannot be negative.");
+  }
+
+  const now = new Date().toISOString();
+  let last_follow_up_at = existing.last_follow_up_at;
+  if (next === 0) {
+    last_follow_up_at = null;
+  } else if (delta > 0) {
+    last_follow_up_at = now;
+  }
+
+  await insertActivity(leadId, "follow_up", {
+    note:
+      delta > 0
+        ? `Follow-up count increased to ${next}`
+        : `Follow-up count corrected to ${next}`,
+    toStatus: existing.status,
+  });
+
+  await exec(
+    `UPDATE leads SET follow_up_count = ?, last_follow_up_at = ?, updated_at = ?
+     WHERE id = ?`,
+    [next, last_follow_up_at, now, leadId]
   );
 
   return getLead(leadId);

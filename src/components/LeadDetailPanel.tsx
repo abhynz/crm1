@@ -11,6 +11,7 @@ import {
   type LeadStatus,
 } from "../types";
 import { ActivityTimeline } from "./ActivityTimeline";
+import { FollowUpCounter } from "./FollowUpCounter";
 
 interface Props {
   leadId: string | null;
@@ -107,6 +108,21 @@ export function LeadDetailPanel({
 
   async function handleQuickFollowUp() {
     await handleTouch({ countAsFollowUp: true, note: note.trim() || undefined });
+  }
+
+  async function handleFollowUpAdjust(delta: 1 | -1) {
+    if (!leadId) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const data = await api.adjustFollowUpCount(leadId, delta);
+      setDetail(data);
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update count.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   const lead = detail;
@@ -210,12 +226,18 @@ export function LeadDetailPanel({
             <section className="drawer-section">
               <div className="section-head">
                 <h3>History</h3>
-                <span className="section-meta">
-                  {lead.followUpCount} follow-ups
+                <div className="section-head-right">
+                  <FollowUpCounter
+                    count={lead.followUpCount}
+                    disabled={saving}
+                    onAdjust={handleFollowUpAdjust}
+                  />
                   {lead.callbackAt && (
-                    <> · Next: {formatCallbackWhen(lead.callbackAt)}</>
+                    <span className="section-meta">
+                      Next: {formatCallbackWhen(lead.callbackAt)}
+                    </span>
                   )}
-                </span>
+                </div>
               </div>
               <ActivityTimeline items={lead.history} />
             </section>

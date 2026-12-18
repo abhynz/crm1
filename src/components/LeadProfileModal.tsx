@@ -23,6 +23,7 @@ export function LeadProfileModal({ open, lead, onClose, onSave }: Props) {
         phone: lead.phone,
         company: lead.company,
         source: lead.source,
+        notes: lead.notes,
       });
     } else {
       setForm(EMPTY_PROFILE);
@@ -94,6 +95,15 @@ export function LeadProfileModal({ open, lead, onClose, onSave }: Props) {
                 value={form.source}
                 onChange={(e) => setForm({ ...form, source: e.target.value })}
                 placeholder="e.g. Google, Doctor referral"
+              />
+            </label>
+            <label className="span-full">
+              Notes
+              <textarea
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                rows={3}
+                placeholder="Context for the team (shown in the leads table)"
               />
             </label>
           </div>

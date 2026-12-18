@@ -15,12 +15,16 @@ interface Toast {
   error?: boolean;
 }
 
+export type LeadsSyncEvent =
+  | { kind: "upsert"; lead: Lead }
+  | { kind: "reload" };
+
 interface LeadWorkspaceState {
   openDetail: (id: string) => void;
   openAdd: () => void;
   openProfile: (lead: Lead) => void;
   showToast: (message: string, error?: boolean) => void;
-  registerOnLeadsMutated: (fn: () => void) => () => void;
+  registerOnLeadsMutated: (fn: (event: LeadsSyncEvent) => void) => () => void;
   saveLeadProfile: (
     profileLead: Lead | null,
     data: LeadProfileData
@@ -42,7 +46,7 @@ interface ProviderProps {
   onSaveLead: (
     profileLead: Lead | null,
     data: LeadProfileData
-  ) => Promise<Lead | void>;
+  ) => Promise<Lead>;
 }
 
 export function LeadWorkspaceProvider({ children, onSaveLead }: ProviderProps) {
@@ -50,19 +54,24 @@ export function LeadWorkspaceProvider({ children, onSaveLead }: ProviderProps) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileLead, setProfileLead] = useState<Lead | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [mutateListeners] = useState(() => new Set<() => void>());
+  const [mutateListeners] = useState(
+    () => new Set<(event: LeadsSyncEvent) => void>()
+  );
 
   const showToast = useCallback((message: string, error = false) => {
     setToast({ message, error });
     setTimeout(() => setToast(null), 4000);
   }, []);
 
-  const notifyMutated = useCallback(() => {
-    mutateListeners.forEach((fn) => fn());
-  }, [mutateListeners]);
+  const emitSync = useCallback(
+    (event: LeadsSyncEvent) => {
+      mutateListeners.forEach((fn) => fn(event));
+    },
+    [mutateListeners]
+  );
 
   const registerOnLeadsMutated = useCallback(
-    (fn: () => void) => {
+    (fn: (event: LeadsSyncEvent) => void) => {
       mutateListeners.add(fn);
       return () => mutateListeners.delete(fn);
     },
@@ -82,16 +91,16 @@ export function LeadWorkspaceProvider({ children, onSaveLead }: ProviderProps) {
   const saveLeadProfile = useCallback(
     async (lead: Lead | null, data: LeadProfileData) => {
       const result = await onSaveLead(lead, data);
-      notifyMutated();
+      emitSync({ kind: "upsert", lead: result });
       return result;
     },
-    [onSaveLead, notifyMutated]
+    [onSaveLead, emitSync]
   );
 
   async function handleProfileSave(data: LeadProfileData) {
-    await onSaveLead(profileLead, data);
+    const saved = await onSaveLead(profileLead, data);
+    emitSync({ kind: "upsert", lead: saved });
     showToast(profileLead ? "Contact updated." : "Lead created.");
-    notifyMutated();
   }
 
   const value = useMemo(
@@ -119,7 +128,7 @@ export function LeadWorkspaceProvider({ children, onSaveLead }: ProviderProps) {
       <LeadDetailPanel
         leadId={detailLeadId}
         onClose={() => setDetailLeadId(null)}
-        onUpdated={notifyMutated}
+        onUpdated={() => emitSync({ kind: "reload" })}
         onEditProfile={openProfile}
       />
       <LeadProfileModal
