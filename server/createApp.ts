@@ -1,6 +1,11 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
-import express, { type Express } from "express";
+import express, {
+  type Express,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
 import { v4 as uuidv4 } from "uuid";
 import {
   activityToJson,
@@ -393,10 +398,17 @@ export async function createApp(): Promise<Express> {
       }
     });
 
-    api.use((_err: unknown, _req, res, _next) => {
-      console.error(_err);
-      res.status(500).json({ error: "Server error." });
-    });
+    api.use(
+      (
+        _err: unknown,
+        _req: Request,
+        res: Response,
+        _next: NextFunction
+      ) => {
+        console.error(_err);
+        res.status(500).json({ error: "Server error." });
+      }
+    );
 
     app.use("/api", api);
     return app;

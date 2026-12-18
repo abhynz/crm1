@@ -1,3 +1,4 @@
+import type { InArgs } from "@libsql/client";
 import { v4 as uuidv4 } from "uuid";
 import {
   CLOSED_STATUSES,
@@ -103,7 +104,12 @@ async function backfillCreatedEvents() {
   const statements = missing.map((row) => ({
     sql: `INSERT INTO lead_activities (id, lead_id, type, created_at, from_status, to_status, note, callback_at, meta)
           VALUES (?, ?, 'created', ?, NULL, ?, 'Lead added to CRM', NULL, NULL)`,
-    args: [uuidv4(), row.id, row.created_at, row.status],
+    args: [
+      uuidv4(),
+      String(row.id),
+      String(row.created_at),
+      String(row.status),
+    ] as InArgs,
   }));
   await runBatch(statements);
 }

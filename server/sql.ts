@@ -1,4 +1,4 @@
-import type { Client } from "@libsql/client";
+import type { Client, InArgs, InStatement } from "@libsql/client";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -44,22 +44,25 @@ export async function getClient(): Promise<Client> {
   return clientPromise;
 }
 
-export async function exec(sql: string, args: unknown[] = []) {
+export async function exec(sql: string, args: InArgs = []) {
   return (await getClient()).execute({ sql, args });
 }
 
 export async function queryRows(
   sql: string,
-  args: unknown[] = []
+  args: InArgs = []
 ): Promise<Record<string, unknown>[]> {
   const result = await exec(sql, args);
   return result.rows as Record<string, unknown>[];
 }
 
-export async function runBatch(statements: { sql: string; args?: unknown[] }[]) {
+export async function runBatch(
+  statements: { sql: string; args?: InArgs }[]
+) {
   if (statements.length === 0) return;
-  await (await getClient()).batch(
-    statements.map((s) => ({ sql: s.sql, args: s.args ?? [] })),
-    "write"
-  );
+  const batch: InStatement[] = statements.map((s) => ({
+    sql: s.sql,
+    args: s.args ?? [],
+  }));
+  await (await getClient()).batch(batch, "write");
 }
