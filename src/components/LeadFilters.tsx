@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { yesterdayString, todayString } from "../dateFilters";
-import type { LeadListFilters, LeadStatus } from "../types";
-import { STATUS_LABELS, STATUS_ORDER } from "../types";
+import type { LeadListFilters, LeadSource, LeadStatus } from "../types";
+import {
+  LEAD_SOURCES,
+  LEAD_SOURCE_LABELS,
+  STATUS_LABELS,
+  STATUS_ORDER,
+} from "../types";
 
 interface Props {
   filters: LeadListFilters;
@@ -161,6 +166,7 @@ const QUICK_PRESETS: QuickPreset[] = [
 function countActiveFilters(filters: LeadListFilters): number {
   let n = 0;
   if (filters.status) n += 1;
+  if (filters.source) n += 1;
   if (filters.callbackDue) n += 1;
   if (filters.callbackFrom) n += 1;
   if (filters.callbackTo) n += 1;
@@ -183,6 +189,7 @@ export function LeadFilters({ filters, onChange }: Props) {
     onChange({
       ...filters,
       status: "",
+      source: "",
       callbackDue: "",
       callbackFrom: "",
       callbackTo: "",
@@ -196,6 +203,7 @@ export function LeadFilters({ filters, onChange }: Props) {
 
   const hasActive =
     filters.status ||
+    filters.source ||
     filters.callbackDue ||
     filters.callbackFrom ||
     filters.callbackTo ||
@@ -287,6 +295,22 @@ export function LeadFilters({ filters, onChange }: Props) {
               </select>
             </label>
             <label className="filter-field">
+              <span>Source</span>
+              <select
+                value={filters.source}
+                onChange={(e) =>
+                  patch({ source: e.target.value as LeadSource | "" })
+                }
+              >
+                <option value="">All sources</option>
+                {LEAD_SOURCES.map((s) => (
+                  <option key={s} value={s}>
+                    {LEAD_SOURCE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="filter-field">
               <span>Callback window</span>
               <select
                 value={filters.callbackDue}
@@ -348,6 +372,23 @@ export function LeadFilters({ filters, onChange }: Props) {
             <strong>Approached</strong> = outreach logged (call, status change,
             note, callback) on that date.
           </p>
+          <div className="quick-filters">
+            <span className="filter-group-label">Source</span>
+            {LEAD_SOURCES.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`chip${filters.source === value ? " chip-active" : ""}`}
+                onClick={() =>
+                  patch({
+                    source: filters.source === value ? "" : value,
+                  })
+                }
+              >
+                {LEAD_SOURCE_LABELS[value]}
+              </button>
+            ))}
+          </div>
           <div className="quick-filters">
             {QUICK_PRESETS.map((preset) => (
               <button

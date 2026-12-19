@@ -47,7 +47,11 @@ import {
   type LeadRow,
   type LeadStatus,
 } from "./db.js";
-import { validateLeadInput, validateTouchInput } from "./validate.js";
+import {
+  normalizeLeadSource,
+  validateLeadInput,
+  validateTouchInput,
+} from "./validate.js";
 
 function rowToJson(row: LeadRow) {
   return {
@@ -130,6 +134,10 @@ function parseListQuery(req: express.Request): LeadListQuery {
     req.query.sortByCallback === "true" ||
     Boolean(callbackDue);
 
+  const sourceRaw =
+    typeof req.query.source === "string" ? req.query.source.trim() : "";
+  const source = sourceRaw ? normalizeLeadSource(sourceRaw) : undefined;
+
   return {
     search,
     status,
@@ -141,6 +149,7 @@ function parseListQuery(req: express.Request): LeadListQuery {
     approachedFrom,
     approachedTo,
     sortByCallback,
+    source,
   };
 }
 

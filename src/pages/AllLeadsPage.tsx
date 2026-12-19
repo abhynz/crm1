@@ -7,9 +7,13 @@ import type { LeadListFilters } from "../types";
 import {
   DEFAULT_FILTERS,
   isCallbackOverdue,
+  LEAD_SOURCES,
+  LEAD_SOURCE_LABELS,
+  normalizeLeadSource,
   statusBadgeClass,
   statusLabel,
   truncateNotes,
+  type LeadSource,
 } from "../types";
 
 export function AllLeadsPage() {
@@ -83,6 +87,7 @@ export function AllLeadsPage() {
 
   const hasFilterActive =
     filtersDebounced.status ||
+    filtersDebounced.source ||
     filtersDebounced.callbackDue ||
     filtersDebounced.callbackFrom ||
     filtersDebounced.callbackTo ||
@@ -123,6 +128,32 @@ export function AllLeadsPage() {
         </div>
       </div>
 
+      <div className="quick-filters source-filters" role="group" aria-label="Source">
+        <span className="filter-group-label">Source</span>
+        <button
+          type="button"
+          className={`chip${!filters.source ? " chip-active" : ""}`}
+          onClick={() => setFilters({ ...filters, source: "" })}
+        >
+          All
+        </button>
+        {LEAD_SOURCES.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={`chip${filters.source === value ? " chip-active" : ""}`}
+            onClick={() =>
+              setFilters({
+                ...filters,
+                source: filters.source === value ? "" : value,
+              })
+            }
+          >
+            {LEAD_SOURCE_LABELS[value]}
+          </button>
+        ))}
+      </div>
+
       <LeadFilters filters={filters} onChange={setFilters} />
 
       <div className="leads-toolbar">
@@ -150,6 +181,7 @@ export function AllLeadsPage() {
                   <th>Clinic</th>
                   <th>Phone</th>
                   <th>Status</th>
+                  <th>Source</th>
                   <th>Notes</th>
                   <th>Callback</th>
                   <th>Follow-ups</th>
@@ -172,6 +204,13 @@ export function AllLeadsPage() {
                         <span className={`badge ${statusBadgeClass(lead.status)}`}>
                           {statusLabel(lead.status)}
                         </span>
+                      </td>
+                      <td className="cell-muted">
+                        {
+                          LEAD_SOURCE_LABELS[
+                            normalizeLeadSource(lead.source) as LeadSource
+                          ]
+                        }
                       </td>
                       <td
                         className="cell-muted cell-notes"

@@ -68,6 +68,9 @@ export function buildLeadsQuery(filters: LeadListFilters): string {
   if (filters.status) {
     params.set("status", filters.status);
   }
+  if (filters.source) {
+    params.set("source", filters.source);
+  }
   if (filters.callbackDue) {
     params.set("callbackDue", filters.callbackDue);
   }

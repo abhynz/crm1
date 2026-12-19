@@ -12,6 +12,13 @@ export function normalizeLeadSource(source: string): string {
   return "google";
 }
 
+/** SQLite expression: canonical source for a leads.source column value. */
+export const CANONICAL_LEAD_SOURCE_SQL = `(CASE
+  WHEN lower(trim(source)) IN ('meta', 'facebook', 'fb') THEN 'meta'
+  WHEN lower(trim(source)) IN ('reference', 'referral', 'ref') THEN 'reference'
+  ELSE 'google'
+END)`;
+
 export interface LeadInput {
   name?: string;
   email?: string;

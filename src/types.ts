@@ -101,6 +101,7 @@ export interface TodayAction {
 export interface LeadListFilters {
   search: string;
   status: LeadStatus | "";
+  source: LeadSource | "";
   callbackDue: CallbackDueFilter;
   callbackFrom: string;
   callbackTo: string;
@@ -114,6 +115,7 @@ export interface LeadListFilters {
 export const DEFAULT_FILTERS: LeadListFilters = {
   search: "",
   status: "",
+  source: "",
   callbackDue: "",
   callbackFrom: "",
   callbackTo: "",

@@ -1,4 +1,8 @@
 import { exec, queryRows, runBatch } from "./sql.js";
+import {
+  CANONICAL_LEAD_SOURCE_SQL,
+  normalizeLeadSource,
+} from "./validate.js";
 
 export type LeadStatus =
   | "new"
@@ -48,6 +52,7 @@ export interface LeadListQuery {
   approachedFrom?: string;
   approachedTo?: string;
   sortByCallback?: boolean;
+  source?: string;
 }
 
 const APPROACH_ACTIVITY_TYPES = [
@@ -202,6 +207,12 @@ export async function listLeads(query: LeadListQuery = {}): Promise<LeadRow[]> {
     const placeholders = query.status.map(() => "?").join(", ");
     conditions.push(`status IN (${placeholders})`);
     params.push(...query.status);
+  }
+
+  const sourceFilter = (query.source ?? "").trim();
+  if (sourceFilter) {
+    conditions.push(`${CANONICAL_LEAD_SOURCE_SQL} = ?`);
+    params.push(normalizeLeadSource(sourceFilter));
   }
 
   const due = query.callbackDue;
